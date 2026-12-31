@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ghg-analysis"
+version = "0.1.0"
+description = "AI 赋能碳中和温室气体源汇分析框架（站点尺度 NEE/GPP/ER 建模与可解释不确定性分析）"
+requires-python = ">=3.10"
+# 运行依赖统一由 requirements.txt 管理，见 README
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

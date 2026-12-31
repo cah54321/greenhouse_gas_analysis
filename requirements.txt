@@ -1,0 +1,44 @@
+# 温室气体通量分析框架 —— 核心依赖
+# Python >= 3.10
+
+# 数据处理
+numpy>=1.26
+pandas>=2.1
+scipy>=1.11
+pyarrow>=15.0
+
+# 机器学习与可解释性
+scikit-learn>=1.4
+# 纯 CPU 环境使用 xgboost-cpu（避免安装 400MB+ 的 NVIDIA CUDA 依赖）；
+# 有 GPU 时改为 xgboost>=2.0
+xgboost-cpu>=2.0
+shap>=0.45
+
+# 可视化与交互式展示
+matplotlib>=3.8
+seaborn>=0.13
+plotly>=5.20
+streamlit>=1.35
+
+# 数据获取与配置
+requests>=2.31
+aiohttp>=3.8
+aiofiles>=23.0
+pyyaml>=6.0
+pydantic>=2.6
+# 注意：fluxnet-shuttle 未发布到 PyPI，需按 README 克隆官方仓库后
+# 以可编辑模式安装：uv pip install --no-deps -e third_party/fluxnet-shuttle
+
+# LLM 工具编排（MCP server）
+mcp>=2.0
+
+# 交互式开发与测试
+jupyter>=1.0
+ipykernel>=6.29
+nbformat>=5.9
+pytest>=8.0
+
+# 可选依赖（按需安装）：
+# - TensorFlow: pip install tensorflow  （需要 GPU 时安装 tensorflow[and-cuda]）
+# - 区域/全球升尺度: UFLUX、FLUXCOM-X、WetCH4、GEE (earthengine-api)
+# - LLM 编排: langchain（可选；MCP server 已通过 mcp 包实现）

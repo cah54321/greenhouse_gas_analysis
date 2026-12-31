@@ -1,0 +1,898 @@
+<title>IT-Bsn 碳通量测试报告</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="IT-Bsn 站点碳通量全流程测试报告，整理自与助手的问答记录：包含 KR-Nj2 元数据查询、IT-Bsn 目录查询、数据下载与 SHA256 校验、随机森林与 XGBoost 模型表现、SHAP 可解释性、不确定性区间、月度净通量估算及课程汇报总结。报告以分区表格与方法说明卡片组织，并配有一张月度净通量柱状图，站点为意大利 Bussoleno 草地站，可用作 ghg-carbon-neutrality 工具测试记录或 fluxnet 源汇分析报告阅读。">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif+SC:wght@600;700&display=swap">
+<style>
+  /* 设计计划：苔绿纸感的技术报告。浅色为偏绿的暖纸面，深色为松林墨底；衬线中文标题 + 无衬线正文 + 等宽数据。 */
+  :root {
+    --bg: #f4f6f1;
+    --surface: #ffffff;
+    --surface-2: #edf1ea;
+    --ink: #18241c;
+    --ink-2: #516056;
+    --ink-3: #7b8880;
+    --line: rgba(24, 36, 28, 0.12);
+    --line-strong: rgba(24, 36, 28, 0.24);
+    --accent: #2d6a4a;
+    --accent-soft: #e3efe7;
+    --ok: #1f6b3b;
+    --ok-bg: #e5f2e9;
+    --warn: #8a5a06;
+    --warn-bg: #fbf1dc;
+    --warn-line: #e3c27a;
+    --chart-pos: #ec4647;
+    --chart-neg: #257de0;
+    --chart-grid: #e7e7e7;
+    --chart-axis: #c2c2c2;
+    --font-display: "Noto Serif SC", "Songti SC", "STSong", serif;
+    --font-body: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    --font-mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0e1411;
+      --surface: #151d18;
+      --surface-2: #1b2620;
+      --ink: #e7eee8;
+      --ink-2: #a5b3aa;
+      --ink-3: #78877e;
+      --line: rgba(231, 238, 232, 0.13);
+      --line-strong: rgba(231, 238, 232, 0.26);
+      --accent: #74b892;
+      --accent-soft: #1c2e24;
+      --ok: #6dc48a;
+      --ok-bg: #16291d;
+      --warn: #e0b25c;
+      --warn-bg: #2a2313;
+      --warn-line: #5a4a22;
+      --chart-pos: #eb6263;
+      --chart-neg: #338ced;
+      --chart-grid: #303030;
+      --chart-axis: #474747;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0e1411;
+    --surface: #151d18;
+    --surface-2: #1b2620;
+    --ink: #e7eee8;
+    --ink-2: #a5b3aa;
+    --ink-3: #78877e;
+    --line: rgba(231, 238, 232, 0.13);
+    --line-strong: rgba(231, 238, 232, 0.26);
+    --accent: #74b892;
+    --accent-soft: #1c2e24;
+    --ok: #6dc48a;
+    --ok-bg: #16291d;
+    --warn: #e0b25c;
+    --warn-bg: #2a2313;
+    --warn-line: #5a4a22;
+    --chart-pos: #eb6263;
+    --chart-neg: #338ced;
+    --chart-grid: #303030;
+    --chart-axis: #474747;
+    color-scheme: dark;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.8;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: 0;
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 920px; margin: 0 auto; }
+
+  .masthead {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding-block: 44px 26px;
+    border-bottom: 1px solid var(--line-strong);
+  }
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+  h1 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(30px, 5vw, 44px);
+    line-height: 1.22;
+    letter-spacing: -0.01em;
+    margin: 0;
+    text-wrap: balance;
+  }
+  .lede { color: var(--ink-2); font-size: 16px; max-width: 64ch; margin: 0; }
+  .meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 22px;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: var(--ink-3);
+    padding-top: 4px;
+  }
+  .meta-row strong { color: var(--ink-2); font-weight: 500; }
+
+  .stat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 12px;
+    padding-block: 24px 6px;
+  }
+  .stat {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .stat .label { font-size: 12.5px; color: var(--ink-2); }
+  .stat .value { font-size: clamp(24px, 3vw, 30px); font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; }
+  .stat .unit { font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); }
+  .stat .value .sm { font-size: 0.55em; font-weight: 500; color: var(--ink-2); margin-left: 2px; }
+
+  section { padding-block: 30px; border-bottom: 1px solid var(--line); }
+  section:last-of-type { border-bottom: none; }
+  .section-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 14px; }
+  .step-num {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--accent);
+    border: 1px solid var(--line-strong);
+    padding: 2px 9px;
+    border-radius: 999px;
+    white-space: nowrap;
+    background: var(--surface);
+  }
+  h2 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(21px, 3vw, 27px);
+    line-height: 1.35;
+    margin: 0;
+    text-wrap: balance;
+  }
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 18px;
+    margin: 26px 0 8px;
+    line-height: 1.45;
+    text-wrap: balance;
+  }
+  h3:first-of-type { margin-top: 6px; }
+  p { margin: 0 0 12px; }
+  p:last-child { margin-bottom: 0; }
+  ul, ol { margin: 0 0 12px; padding-left: 1.4em; }
+  li { margin-bottom: 5px; }
+  li:last-child { margin-bottom: 0; }
+  strong { font-weight: 700; }
+  a { color: var(--accent); }
+
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    margin-block: 12px 16px;
+  }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; line-height: 1.65; }
+  th {
+    text-align: left;
+    font-weight: 600;
+    color: var(--ink-2);
+    background: var(--surface-2);
+    padding: 9px 12px;
+    font-size: 12.5px;
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  td { padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: none; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.num { font-family: var(--font-mono); font-size: 12.5px; }
+  .mono { font-family: var(--font-mono); font-size: 12.5px; word-break: break-all; }
+  .muted { color: var(--ink-2); }
+
+  pre {
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 12px 14px;
+    overflow-x: auto;
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    line-height: 1.65;
+    margin-block: 12px 16px;
+    color: var(--ink);
+  }
+
+  .callout {
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 12px 16px;
+    margin-block: 14px;
+    font-size: 14px;
+  }
+  .callout.warn { background: var(--warn-bg); border-color: var(--warn-line); }
+  .callout .tag {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    font-weight: 600;
+    margin-right: 8px;
+  }
+  .callout.warn .tag { color: var(--warn); }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 1px 8px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    white-space: nowrap;
+    line-height: 1.6;
+  }
+  .badge.pass { background: var(--ok-bg); color: var(--ok); }
+  .badge.warning { background: var(--warn-bg); color: var(--warn); border-color: var(--warn-line); }
+  .badge.inconclusive { background: var(--surface-2); color: var(--ink-2); border-color: var(--line-strong); }
+  .badge.best { background: var(--accent-soft); color: var(--accent); border-color: var(--line-strong); }
+
+  .figure-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 16px;
+    margin-block: 16px;
+  }
+  .figure-title { font-weight: 700; font-size: 14.5px; margin-bottom: 2px; }
+  .figure-sub { font-size: 12.5px; color: var(--ink-2); margin-bottom: 10px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 12.5px; color: var(--ink-2); margin-bottom: 10px; }
+  .legend .key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  .chart-scroll { overflow-x: auto; }
+  .chart-inner { position: relative; min-width: 560px; }
+  .chart-inner svg { display: block; width: 100%; height: auto; }
+  .tooltip {
+    position: absolute;
+    pointer-events: none;
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--line-strong);
+    border-radius: 6px;
+    padding: 6px 9px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.55;
+    white-space: nowrap;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.16);
+    opacity: 0;
+    transition: opacity 0.12s ease;
+    z-index: 5;
+  }
+  .tooltip.show { opacity: 1; }
+  .bar { cursor: default; outline: none; }
+  .bar:focus-visible path { stroke: var(--ink); stroke-width: 1.5; }
+  .bar.pos path { fill: var(--chart-pos); }
+  .bar.neg path { fill: var(--chart-neg); }
+  .fig-note { font-size: 12.5px; color: var(--ink-3); margin-top: 8px; }
+
+  details { margin-top: 10px; font-size: 13.5px; }
+  summary { cursor: pointer; color: var(--accent); font-weight: 500; }
+  summary:hover { text-decoration: underline; }
+
+  .summary-box {
+    background: var(--surface);
+    border: 1px solid var(--line-strong);
+    border-radius: 10px;
+    padding: 18px 20px;
+    margin-block: 14px;
+  }
+  .summary-box ol { margin: 0; padding-left: 1.3em; }
+  .summary-box li { margin-bottom: 10px; }
+  .summary-box li:last-child { margin-bottom: 0; }
+
+  .trace-list { list-style: none; padding-left: 0; }
+  .trace-list li { padding-left: 1.2em; position: relative; }
+  .trace-list li::before { content: "·"; position: absolute; left: 0.2em; color: var(--accent); font-weight: 700; }
+
+  footer { padding-block: 26px 44px; font-size: 12.5px; color: var(--ink-3); display: flex; flex-direction: column; gap: 4px; }
+
+  a:focus-visible, summary:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  @media (max-width: 560px) {
+    body { font-size: 14.5px; }
+    .masthead { padding-block: 30px 20px; }
+    section { padding-block: 24px; }
+    h3 { margin-top: 20px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; }
+  }
+</style>
+
+<div class="wrap">
+
+  <header class="masthead">
+    <div class="eyebrow">ghg-carbon-neutrality MCP · 全流程测试报告</div>
+    <h1>IT-Bsn 碳通量测试报告</h1>
+    <p class="lede">整理自一次完整的问答测试：从 FLUXNET Shuttle 目录查询、全新站点数据下载校验，到随机森林 / XGBoost 建模、SHAP 可解释性、共形与 Bootstrap 不确定性、以及通量塔观测 NEE 的源汇积分估算与自然语言解释。所有数值均来自工具返回结果或生成的工件文件。</p>
+    <div class="meta-row">
+      <span><strong>目标站点</strong> IT-Bsn · Bussoleno（意大利）</span>
+      <span><strong>数据枢纽</strong> ICOS</span>
+      <span><strong>IGBP</strong> GRA（草地）</span>
+      <span><strong>年份</strong> 2020–2021</span>
+      <span><strong>生成日期</strong> 2026-12-24</span>
+      <span><strong>源码仓库</strong> <a href="https://github.com/cah54321/greenhouse_gas_analysis" target="_blank" rel="noopener">github.com/cah54321/greenhouse_gas_analysis</a></span>
+    </div>
+    <div class="callout">
+      <span class="tag">源码</span>本报告仅展示测试结果。如需查看源码、运行脚本、配置与完整项目文件，请前往 GitHub 仓库：<a href="https://github.com/cah54321/greenhouse_gas_analysis" target="_blank" rel="noopener">https://github.com/cah54321/greenhouse_gas_analysis</a>。
+    </div>
+  </header>
+
+  <div class="stat-grid">
+    <div class="stat">
+      <span class="label">净通量总量（观测 NEE 积分）</span>
+      <span class="value">+306.0<span class="sm"> gC m⁻²</span></span>
+      <span class="unit">判定「碳源」 · 日均 +0.908 gC m⁻² d⁻¹</span>
+    </div>
+    <div class="stat">
+      <span class="label">有效积分日</span>
+      <span class="value">337<span class="sm"> / 506 天</span></span>
+      <span class="unit">有效日占比 66.6% · 阈值 0.75</span>
+    </div>
+    <div class="stat">
+      <span class="label">QC 后保留行数</span>
+      <span class="value">24,233<span class="sm"> / 35,088</span></span>
+      <span class="unit">输入为半小时 FLUXMET_HH 序列</span>
+    </div>
+    <div class="stat">
+      <span class="label">最佳模型 OOF R²（xgboost）</span>
+      <span class="value">0.234</span>
+      <span class="unit">NEE 0.234 · GPP 0.416 · ER −0.733</span>
+    </div>
+  </div>
+
+  <!-- ================= 第一部分：KR-Nj2 ================= -->
+  <section>
+    <div class="section-head">
+      <span class="step-num">前置查询</span>
+      <h2>KR-Nj2 站点元数据查询</h2>
+    </div>
+    <p>第一个问题：使用 <span class="mono">fluxnet_query_catalog</span> 查询快照 <span class="mono">data/raw/fluxnet_shuttle/catalog/fluxnet_shuttle_snapshot_20261224T163423.csv</span> 中站点 KR-Nj2 的元数据，并总结站点名称、IGBP 与年份范围。返回 <span class="mono">status: ok</span>，共匹配 1 条数据集（1 个站点）。</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>字段</th><th>值</th></tr></thead>
+        <tbody>
+          <tr><td>site_id</td><td class="mono">KR-Nj2</td></tr>
+          <tr><td>site_name</td><td>Naju Rice Paddy 2（韩国罗州水稻田）</td></tr>
+          <tr><td>IGBP</td><td>CRO（农田，Croplands）</td></tr>
+          <tr><td>年份范围</td><td class="num">2023–2024</td></tr>
+          <tr><td>data_hub</td><td>ICOS</td></tr>
+          <tr><td>经纬度</td><td class="num">35.0269°N, 126.8219°E</td></tr>
+          <tr><td>fluxnet_product_name</td><td class="mono">KOF_KR-Nj2_FLUXNET_2023-2024_v1.3_r1.zip</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout">
+      <span class="tag">结论</span>KR-Nj2 为韩国罗州水稻田站点，IGBP 分类 CRO，数据覆盖 2023–2024 年，来自 ICOS 数据枢纽。
+    </div>
+  </section>
+
+  <!-- ================= 第二部分：IT-Bsn ================= -->
+  <section>
+    <div class="section-head">
+      <span class="step-num">全流程测试</span>
+      <h2>IT-Bsn：从数据收集到源汇估算与解释</h2>
+    </div>
+    <p>第二个问题：对全新站点 IT-Bsn 完成「目录查询 → 数据收集、校验与解压 → 运行分析流水线 → 读取工件并生成自然语言分析报告」的端到端测试。快照文件已存在（379,968 字节），因此未调用 <span class="mono">fluxnet_discover_catalog</span>；客户端具备 shell 权限，下载采用 curl 方案而非 <span class="mono">fluxnet_collect_sites</span>。</p>
+
+    <h3>1. 目录查询与站点确认</h3>
+    <p>调用参数：<span class="mono">fluxnet_query_catalog(snapshot_file="data/raw/fluxnet_shuttle/catalog/fluxnet_shuttle_snapshot_20261224T163423.csv", site_ids=["IT-Bsn"])</span>。工具返回精简字段，<span class="mono">download_link</span> 另从快照 CSV 原文件只读提取。</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>字段</th><th>值</th></tr></thead>
+        <tbody>
+          <tr><td>site_id</td><td class="mono">IT-Bsn</td></tr>
+          <tr><td>site_name</td><td>Bussoleno</td></tr>
+          <tr><td>data_hub</td><td>ICOS（快照显示 ICOS，网络为 European Fluxes Database）</td></tr>
+          <tr><td>IGBP</td><td>GRA（草地）</td></tr>
+          <tr><td>年份范围</td><td class="num">2020–2021</td></tr>
+          <tr><td>经纬度</td><td class="num">45.11924, 7.160429</td></tr>
+          <tr><td>fluxnet_product_name</td><td class="mono">EUF_IT-Bsn_FLUXNET_2020-2021_v1.3_r1.zip</td></tr>
+          <tr><td>download_link</td><td class="mono">https://data.icos-cp.eu/licence_accept?ids=%5B%221ToCntM4yoaRk9TpAd3Z-pAn%22%5D</td></tr>
+          <tr><td>product_id</td><td class="mono">1ToCntM4yoaRk9TpAd3Z-pAn</td></tr>
+          <tr><td>product_citation</td><td>Canone, D., Ferraris, S., Gentile, A., Gisolo, D. (2026). Fluxnet Archive Product from Bussoleno, 2020–2021, FLUXNET, https://hdl.handle.net/11676/1ToCntM4yoaRk9TpAd3Z-pAn</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p><strong>本地无数据确认</strong>：<span class="mono">data/raw/fluxnet_shuttle/sites/</span> 下仅存在 CH-Crs、CN-SnB、JP-Nuf、KR-Nj2 四个目录，<span class="mono">sites/IT-Bsn</span> 不存在；<span class="mono">archives/</span> 中也没有 IT-Bsn 的压缩包。确认是全新站点。</p>
+
+    <h3>2. 数据收集、校验与解压</h3>
+    <p>方案 A（shell + curl，带 cookie jar 跟随跳转）执行成功：</p>
+    <pre>curl -sS -L -c /tmp/itbsn.cookie -b /tmp/itbsn.cookie "&lt;download_link&gt;" \
+  -o data/raw/fluxnet_shuttle/archives/EUF_IT-Bsn_FLUXNET_2020-2021_v1.3_r1.zip</pre>
+    <p>下载结果：HTTP 200，26,394,952 字节，耗时约 8.3 秒，<span class="mono">file</span> 识别为 Zip archive。随后调用：</p>
+    <pre>fluxnet_ingest_archives(
+  archive_paths=["data/raw/fluxnet_shuttle/archives/EUF_IT-Bsn_FLUXNET_2020-2021_v1.3_r1.zip"],
+  snapshot_file="data/raw/fluxnet_shuttle/catalog/fluxnet_shuttle_snapshot_20261224T163423.csv"
+)</pre>
+    <p>返回 <span class="mono">status: ok</span>，成功导入 1 个压缩包，<span class="mono">downloaded_count: 1</span>，无缺失站点与错误。</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>项目</th><th>结果</th></tr></thead>
+        <tbody>
+          <tr><td>最终使用的 FLUXMET_HH CSV</td><td class="mono">data/raw/fluxnet_shuttle/sites/IT-Bsn/EUF_IT-Bsn_FLUXNET_FLUXMET_HH_2020-2021_v1.3_r1.csv<br>（32,684,457 字节）</td></tr>
+          <tr><td>压缩包 SHA256</td><td class="mono">d53a029ed338ca869193d4e901ddd9fa90271ea32a45bb241962ff1f96082f52</td></tr>
+          <tr><td>压缩包大小</td><td class="num">26,394,952 字节</td></tr>
+          <tr><td>清单路径</td><td class="mono">data/raw/fluxnet_shuttle/manifests/IT-Bsn.json</td></tr>
+          <tr><td>解压文件数量</td><td>18 个文件（<span class="mono">files: 18, extracted: 18, skipped: 0</span>），已用 <span class="mono">find</span> 核实</td></tr>
+          <tr><td>解压目录</td><td class="mono">data/raw/fluxnet_shuttle/sites/IT-Bsn/</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>解压内容包括 FLUXMET、ERA5、BIF 各时间尺度（HH / DD / MM / WW / YY）CSV、README 与许可说明；确认 FLUXMET_HH CSV 存在后才进入流水线。</p>
+
+    <h3>3. 运行分析流水线</h3>
+    <p>调用 <span class="mono">pipeline_run</span>，关键参数：<span class="mono">input_csv</span> 为上述 FLUXMET_HH CSV，<span class="mono">outputs_root="outputs/llm_test/IT-Bsn"</span>，<span class="mono">shap_max_samples=300</span>，<span class="mono">confidence=0.9</span>；模型配置通过 <span class="mono">model_settings</span> 传入（random_forest + xgboost，<span class="mono">cv_folds=2</span>，<span class="mono">rf_n_estimators=40</span>，<span class="mono">xgb_n_estimators=80</span>）。完整质控与特征参数见文末可追溯性一节。</p>
+    <p>返回 <span class="mono">status: ok</span>，8 个步骤全部成功：</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>步骤</th><th>状态</th><th>返回摘要</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">preprocessing</td><td><span class="badge pass">ok</span></td><td>QC 完成：输入 35088 行，输出 24233 行，目标列 ['NEE', 'GPP', 'ER']。</td></tr>
+          <tr><td class="mono">features</td><td><span class="badge pass">ok</span></td><td>特征矩阵构建完成：24233 行，12 个特征。</td></tr>
+          <tr><td class="mono">modeling</td><td><span class="badge pass">ok</span></td><td>按年分块 CV（OOF）：NEE xgboost RMSE=5.606 R2=0.234；GPP xgboost RMSE=3.382 R2=0.416；ER xgboost RMSE=2.774 R2=−0.733。</td></tr>
+          <tr><td class="mono">explainability</td><td><span class="badge pass">ok</span></td><td>SHAP 覆盖 3 个目标，生态学合理性检查有 1 项警告。</td></tr>
+          <tr><td class="mono">uncertainty</td><td><span class="badge pass">ok</span></td><td>不确定性区间生成完成：6 组，名义置信度 90%，方法 bootstrap 与 conformal。</td></tr>
+          <tr><td class="mono">budget</td><td><span class="badge pass">ok</span></td><td>337/506 个有效日，净通量 306.0 gC m⁻²，判定「碳源」。</td></tr>
+          <tr><td class="mono">visualization</td><td><span class="badge pass">ok</span></td><td>生成 21 张图。</td></tr>
+          <tr><td class="mono">reporting</td><td><span class="badge pass">ok</span></td><td>报告已生成，引用 21 张图。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>主要工件路径（均位于 <span class="mono">outputs/llm_test/IT-Bsn/</span>）：</p>
+    <ul>
+      <li>报告：<span class="mono">reports/report.md</span></li>
+      <li>预测：<span class="mono">artifacts/predictions.parquet</span></li>
+      <li>不确定性区间：<span class="mono">artifacts/uncertainty_intervals.parquet</span></li>
+      <li>SHAP 摘要：<span class="mono">artifacts/shap_summary.json</span></li>
+      <li>碳收支：<span class="mono">artifacts/carbon_budget.json</span>（及 <span class="mono">carbon_budget_daily.csv</span>）</li>
+      <li>流水线清单：<span class="mono">artifacts/pipeline_manifest.json</span></li>
+      <li>其他：<span class="mono">qc_report.json</span>、<span class="mono">model_metrics.json</span>、<span class="mono">uncertainty_report.json</span>、<span class="mono">cleaned_fluxnet.parquet</span>、<span class="mono">features.parquet</span>、<span class="mono">feature_dictionary.json</span>、<span class="mono">model_artifacts.json</span>、<span class="mono">models/</span>、SHAP 重要性 CSV 与取值 parquet</li>
+      <li>图表 21 张：<span class="mono">figures/</span>（6 张预测图、3 张 SHAP 重要性图、12 张不确定性区间图）</li>
+    </ul>
+    <p>随后读取了 7 个待检查文件：<span class="mono">report.md</span>、<span class="mono">qc_report.json</span>、<span class="mono">model_metrics.json</span>、<span class="mono">shap_summary.json</span>、<span class="mono">uncertainty_report.json</span>、<span class="mono">carbon_budget.json</span>、<span class="mono">pipeline_manifest.json</span>，全部存在。</p>
+
+    <h3>4. 数据与质控概况</h3>
+    <ul>
+      <li><strong>行数</strong>：输入 35,088 行，时间范围 2020-01-01 00:00 至 2021-12-31 23:30（半小时步长）；QC 后 24,233 行；其中因三个目标全部缺失而删除 10,855 行。</li>
+      <li><strong>QC 方案</strong>：配置 <span class="mono">qc_scheme="auto"</span> 实际解析为 <span class="mono">mixed</span> 混合方案——flag 型 QC 列保留 <span class="mono">qc ≤ 1</span>，fraction 型 QC 列保留 <span class="mono">qc ≥ 0.8</span>；<span class="mono">max_qc_flag=1</span>，阈值 0.8。</li>
+      <li><strong>气象变量屏蔽</strong>：TA_F、SW_IN_F、LW_IN_F、VPD_F 各有约 1.18–1.26 万行被 QC 屏蔽；<span class="mono">PA_F</span> 全部 35,088 行均被屏蔽（有效 0 行）。</li>
+      <li><strong>目标列</strong>：NEE → <span class="mono">NEE_VUT_REF</span>；GPP → <span class="mono">GPP_DT_VUT_REF</span>；ER → <span class="mono">RECO_DT_VUT_REF</span>。</li>
+    </ul>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>目标</th><th>列名</th><th class="num">有效样本</th><th class="num">缺失比例</th><th class="num">均值（µmol m⁻² s⁻¹）</th></tr></thead>
+        <tbody>
+          <tr><td>净生态系统交换 NEE</td><td class="mono">NEE_VUT_REF</td><td class="num">17,152</td><td class="num">29.22%</td><td class="num">0.884</td></tr>
+          <tr><td>总初级生产力 GPP</td><td class="mono">GPP_DT_VUT_REF</td><td class="num">24,233</td><td class="num">0.00%</td><td class="num">3.078</td></tr>
+          <tr><td>生态系统呼吸 ER</td><td class="mono">RECO_DT_VUT_REF</td><td class="num">24,233</td><td class="num">0.00%</td><td class="num">2.693</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p><strong>物理 / 夜间过滤效果</strong>：NEE 经 QC 标志从 24,233 行降至 17,182 行（屏蔽 7,051 行），再经物理与夜间过滤后为 17,152 行。三个目标的 <span class="mono">value_ranges</span> 物理范围过滤均屏蔽 0 行；夜间下界过滤（<span class="mono">NEE_VUT_REF &lt; −5</span>，夜间行 16,758 行）仅屏蔽 30 行。该站点数据本身没有明显越界值，主要数据损失来自质控标志与缺失。</p>
+
+    <h3>5. 模型表现</h3>
+    <p>交叉验证策略为 <span class="mono">GroupKFold(n_splits=2, groups=year)</span>，即按年分块（2020 与 2021 互为训练 / 验证），是两年数据下避免时间泄漏的合理方案。OOF（逐折外推拼接）指标：</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>目标</th><th>模型</th><th class="num">OOF RMSE</th><th class="num">OOF R²</th><th class="num">OOF MAE</th><th class="num">OOF MBE</th><th class="num">fold 均值 RMSE / R²</th><th class="num">样本数</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>NEE</td><td class="mono">random_forest</td><td class="num">6.757</td><td class="num">−0.114</td><td class="num">4.534</td><td class="num">1.698</td><td class="num">6.617 / −0.066</td><td class="num">17,152</td></tr>
+          <tr><td>NEE</td><td class="mono">xgboost <span class="badge best">最佳</span></td><td class="num">5.606</td><td class="num">0.234</td><td class="num">3.830</td><td class="num">0.964</td><td class="num">5.547 / 0.257</td><td class="num">17,152</td></tr>
+          <tr><td>GPP</td><td class="mono">random_forest</td><td class="num">3.480</td><td class="num">0.382</td><td class="num">1.991</td><td class="num">−0.413</td><td class="num">3.514 / 0.358</td><td class="num">24,233</td></tr>
+          <tr><td>GPP</td><td class="mono">xgboost <span class="badge best">最佳</span></td><td class="num">3.382</td><td class="num">0.416</td><td class="num">1.957</td><td class="num">−0.485</td><td class="num">3.389 / 0.409</td><td class="num">24,233</td></tr>
+          <tr><td>ER</td><td class="mono">random_forest</td><td class="num">2.915</td><td class="num">−0.914</td><td class="num">2.053</td><td class="num">0.317</td><td class="num">2.916 / −0.992</td><td class="num">24,233</td></tr>
+          <tr><td>ER</td><td class="mono">xgboost <span class="badge best">最佳</span></td><td class="num">2.774</td><td class="num">−0.733</td><td class="num">1.889</td><td class="num">0.237</td><td class="num">2.754 / −0.777</td><td class="num">24,233</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul>
+      <li><strong>总体</strong>：xgboost 三项均优于 random_forest。GPP 表现最好（OOF R²≈0.42），NEE 勉强正相关（R²≈0.23），ER 的 OOF R² 为负值，说明模型对该站点 ER 的逐半小时预测甚至不如直接用均值，ER 结果只能作为辅助参考。</li>
+      <li><strong>分折不稳定</strong>：NEE xgboost 第 0 折 R²=0.481，第 1 折仅 0.033；GPP 两折分别为 0.443 与 0.376；ER 两折均为负（−0.882 与 −0.673）。只有 2 个年份组，每折即「用一年预测另一年」，对年际差异、物候与气候条件高度敏感。</li>
+      <li><strong>样本与泛化</strong>：17k–24k 半小时样本看似大，但实际仅覆盖约 1.4 个年度周期，有效独立样本远小于此；NEE 缺失 29%。树模型在训练年份内记忆性强、外推到未见年份能力有限，这是 GroupKFold 下负 R² 的典型表现。</li>
+    </ul>
+
+    <h3>6. 可解释性（SHAP，300 样本抽样，三个目标均采用 xgboost）</h3>
+
+    <p><strong>NEE 前 5 个主要贡献特征</strong>：</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th class="num">排名</th><th>特征</th><th class="num">mean |SHAP|</th><th class="num">Spearman ρ</th><th>响应方向</th></tr></thead>
+        <tbody>
+          <tr><td class="num">1</td><td class="mono">hour_cos</td><td class="num">2.810</td><td class="num">0.888</td><td>正向</td></tr>
+          <tr><td class="num">2</td><td class="mono">SW_IN_F</td><td class="num">1.075</td><td class="num">−0.664</td><td>负向（辐射越强 NEE 越负，吸收增强）</td></tr>
+          <tr><td class="num">3</td><td class="mono">TS_F_MDS_1</td><td class="num">1.042</td><td class="num">0.784</td><td>正向</td></tr>
+          <tr><td class="num">4</td><td class="mono">doy_cos</td><td class="num">0.593</td><td class="num">0.181</td><td>正向</td></tr>
+          <tr><td class="num">5</td><td class="mono">doy_sin</td><td class="num">0.456</td><td class="num">−0.845</td><td>负向</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p><strong>GPP 前 5 个主要贡献特征</strong>：</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th class="num">排名</th><th>特征</th><th class="num">mean |SHAP|</th><th class="num">Spearman ρ</th><th>响应方向</th></tr></thead>
+        <tbody>
+          <tr><td class="num">1</td><td class="mono">hour_cos</td><td class="num">1.615</td><td class="num">−0.895</td><td>负向</td></tr>
+          <tr><td class="num">2</td><td class="mono">SW_IN_F</td><td class="num">1.598</td><td class="num">0.803</td><td>正向</td></tr>
+          <tr><td class="num">3</td><td class="mono">doy_cos</td><td class="num">0.885</td><td class="num">−0.872</td><td>负向</td></tr>
+          <tr><td class="num">4</td><td class="mono">SWC_F_MDS_1</td><td class="num">0.467</td><td class="num">−0.032</td><td>负向</td></tr>
+          <tr><td class="num">5</td><td class="mono">TA_F</td><td class="num">0.172</td><td class="num">0.245</td><td>正向</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p><strong>ER 前 5 个主要贡献特征</strong>：</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th class="num">排名</th><th>特征</th><th class="num">mean |SHAP|</th><th class="num">Spearman ρ</th><th>响应方向</th></tr></thead>
+        <tbody>
+          <tr><td class="num">1</td><td class="mono">doy_cos</td><td class="num">0.779</td><td class="num">−0.779</td><td>负向</td></tr>
+          <tr><td class="num">2</td><td class="mono">SWC_F_MDS_1</td><td class="num">0.551</td><td class="num">−0.256</td><td>负向</td></tr>
+          <tr><td class="num">3</td><td class="mono">doy_sin</td><td class="num">0.314</td><td class="num">−0.577</td><td>负向</td></tr>
+          <tr><td class="num">4</td><td class="mono">TA_F</td><td class="num">0.190</td><td class="num">0.924</td><td>正向</td></tr>
+          <tr><td class="num">5</td><td class="mono">TS_F_MDS_1</td><td class="num">0.173</td><td class="num">0.800</td><td>正向</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p><strong>生态学合理性检查</strong>：</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>目标</th><th>特征</th><th class="num">先验方向</th><th class="num">观测 ρ</th><th>状态</th><th>说明</th></tr></thead>
+        <tbody>
+          <tr><td>NEE</td><td class="mono">SW_IN_F</td><td class="num">−1</td><td class="num">−0.664</td><td><span class="badge pass">pass</span></td><td>贡献方向与生态学先验一致</td></tr>
+          <tr><td>NEE</td><td class="mono">TA_F</td><td class="num">−1</td><td class="num">0.092</td><td><span class="badge inconclusive">inconclusive</span></td><td>效应方向不显著（|ρ| &lt; 0.1）</td></tr>
+          <tr><td>GPP</td><td class="mono">SW_IN_F</td><td class="num">+1</td><td class="num">0.803</td><td><span class="badge pass">pass</span></td><td>贡献方向与生态学先验一致</td></tr>
+          <tr><td>GPP</td><td class="mono">TA_F</td><td class="num">+1</td><td class="num">0.245</td><td><span class="badge pass">pass</span></td><td>贡献方向与生态学先验一致</td></tr>
+          <tr><td>GPP</td><td class="mono">VPD_F</td><td class="num">−1</td><td class="num">0.433</td><td><span class="badge warning">warning</span></td><td>贡献方向与生态学先验不一致，需人工复核</td></tr>
+          <tr><td>ER</td><td class="mono">TA_F</td><td class="num">+1</td><td class="num">0.924</td><td><span class="badge pass">pass</span></td><td>贡献方向与生态学先验一致</td></tr>
+          <tr><td>ER</td><td class="mono">SW_IN_F</td><td class="num">+1</td><td class="num">0.666</td><td><span class="badge pass">pass</span></td><td>贡献方向与生态学先验一致</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout warn">
+      <span class="tag">警告</span><span class="mono">VPD_F</span> 对 GPP 的观测方向为 +0.433，与「VPD 升高抑制光合」的先验方向 −1 不一致，需人工复核。可能原因是 VPD 与辐射 / 温度共线性：生长季辐射强时 VPD 也高。<span class="mono">TA_F</span> 对 NEE 的效应不显著（ρ=0.092），在小时步上被辐射与物候掩盖。汇总：5 项通过，1 项不确定，1 项警告。
+    </div>
+    <p>还需注意：ER 模型本身的 OOF R² 为负，其 SHAP 只能说明模型内部依赖哪些特征，不代表预测可靠；温度与呼吸正相关（ρ=0.924）符合生理预期，但不能弥补模型精度不足。</p>
+
+    <h3>7. 预测不确定性</h3>
+    <p>名义置信度 0.9（90%），方法为 conformal 与 bootstrap（500 次重抽样，随机种子 42），校准 / 评估集按 70 / 30 划分（NEE 12,006 / 5,146；GPP 与 ER 16,963 / 7,270）。全部 12 组结果：</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>目标__模型</th><th>方法</th><th class="num">名义置信度</th><th class="num">评估覆盖率</th><th class="num">平均区间宽度（µmol m⁻² s⁻¹）</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">NEE__random_forest</td><td>conformal</td><td class="num">0.9</td><td class="num">0.973</td><td class="num">24.59</td></tr>
+          <tr><td class="mono">NEE__random_forest</td><td>bootstrap</td><td class="num">0.9</td><td class="num">0.961</td><td class="num">24.58</td></tr>
+          <tr><td class="mono">NEE__xgboost</td><td>conformal</td><td class="num">0.9</td><td class="num">0.957</td><td class="num">20.00</td></tr>
+          <tr><td class="mono">NEE__xgboost</td><td>bootstrap</td><td class="num">0.9</td><td class="num">0.957</td><td class="num">19.61</td></tr>
+          <tr><td class="mono">GPP__random_forest</td><td>conformal</td><td class="num">0.9</td><td class="num">0.828</td><td class="num">11.50</td></tr>
+          <tr><td class="mono">GPP__random_forest</td><td>bootstrap</td><td class="num">0.9</td><td class="num">0.766</td><td class="num">9.91</td></tr>
+          <tr><td class="mono">GPP__xgboost</td><td>conformal</td><td class="num">0.9</td><td class="num">0.774</td><td class="num">10.31</td></tr>
+          <tr><td class="mono">GPP__xgboost</td><td>bootstrap</td><td class="num">0.9</td><td class="num">0.685</td><td class="num">7.99</td></tr>
+          <tr><td class="mono">ER__random_forest</td><td>conformal</td><td class="num">0.9</td><td class="num">0.808</td><td class="num">8.50</td></tr>
+          <tr><td class="mono">ER__random_forest</td><td>bootstrap</td><td class="num">0.9</td><td class="num">0.814</td><td class="num">9.02</td></tr>
+          <tr><td class="mono">ER__xgboost</td><td>conformal</td><td class="num">0.9</td><td class="num">0.695</td><td class="num">7.13</td></tr>
+          <tr><td class="mono">ER__xgboost</td><td>bootstrap</td><td class="num">0.9</td><td class="num">0.717</td><td class="num">7.67</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul>
+      <li>NEE 最佳模型覆盖率约 0.957，超过名义 0.9，但区间宽度约 20 µmol m⁻² s⁻¹，相对通量量级（标准差 6.4）很宽，反映逐半小时 NEE 预测不确定性大。</li>
+      <li>GPP 与 ER 覆盖率明显低于名义 90%（0.69–0.77），说明区间偏窄、校准不足，与按年外推时的误差异质性（跨年分布漂移）一致。</li>
+    </ul>
+
+    <h3>8. 源汇估算（观测 NEE 积分）</h3>
+    <p><strong>单位换算</strong>：输入 NEE 单位为 µmol CO₂ m⁻² s⁻¹；采样间隔 1800 s（每天 48 个时段）；碳摩尔质量 12.011 g/mol。日积分 = Σ(半小时通量 × 1800 s × 12.011 × 10⁻⁶ gC µmol⁻¹)，输出日均单位为 gC m⁻² d⁻¹，总量单位为 gC m⁻²。负 NEE 表示吸收，正 NEE 表示排放。</p>
+    <ul>
+      <li><strong>数据时段</strong>：有效积分区间为 2020-06-02 19:00 至 2021-10-20 15:00，共 506 个可能日，其中满足日覆盖率阈值（<span class="mono">min_daily_coverage = 0.75</span>）的有效积分日 <strong>337 天</strong>，有效日占比 <strong>66.6%</strong>，未达标时段未做插补。</li>
+      <li><strong>净通量</strong>：总量 <strong>+306.0 gC m⁻²</strong>，日均 <strong>+0.908 gC m⁻² d⁻¹</strong>；单日最大吸收 −5.07 gC m⁻² d⁻¹，单日最大排放 +12.74 gC m⁻² d⁻¹。</li>
+      <li><strong>源 / 汇日</strong>：碳源日 241 天，碳汇日 96 天；<strong>判定为「碳源」</strong>。</li>
+    </ul>
+
+    <div class="figure-card">
+      <div class="figure-title">图 1 · 月度净通量（观测 NEE 积分）</div>
+      <div class="figure-sub">单位 gC m⁻² · 正值表示净排放（碳源），负值表示净吸收（碳汇）</div>
+      <div class="legend">
+        <span><span class="key" style="background: var(--chart-pos)"></span>碳源（净排放，NEE &gt; 0）</span>
+        <span><span class="key" style="background: var(--chart-neg)"></span>碳汇（净吸收，NEE &lt; 0）</span>
+      </div>
+      <div class="chart-scroll">
+        <div class="chart-inner" id="monthlyChart"></div>
+      </div>
+      <div class="fig-note">注：2020-01 至 2020-05、2021-05 及 2021-10 之后没有有效积分日，图中留空，不能理解为通量为零；各月有效积分日数见悬停提示与下表。</div>
+      <details>
+        <summary>展开月度数据表</summary>
+        <div class="table-wrap" style="margin-top: 10px;">
+          <table>
+            <thead><tr><th>月份</th><th class="num">净通量（gC m⁻²）</th><th class="num">有效积分日</th></tr></thead>
+            <tbody>
+              <tr><td class="mono">2020-06</td><td class="num">12.78</td><td class="num">7</td></tr>
+              <tr><td class="mono">2020-07</td><td class="num">10.14</td><td class="num">8</td></tr>
+              <tr><td class="mono">2020-08</td><td class="num">83.25</td><td class="num">21</td></tr>
+              <tr><td class="mono">2020-09</td><td class="num">64.14</td><td class="num">30</td></tr>
+              <tr><td class="mono">2020-10</td><td class="num">31.89</td><td class="num">31</td></tr>
+              <tr><td class="mono">2020-11</td><td class="num">4.69</td><td class="num">30</td></tr>
+              <tr><td class="mono">2020-12</td><td class="num">28.93</td><td class="num">21</td></tr>
+              <tr><td class="mono">2021-01</td><td class="num">18.54</td><td class="num">26</td></tr>
+              <tr><td class="mono">2021-02</td><td class="num">7.38</td><td class="num">27</td></tr>
+              <tr><td class="mono">2021-03</td><td class="num">−44.48</td><td class="num">29</td></tr>
+              <tr><td class="mono">2021-04</td><td class="num">−71.10</td><td class="num">25</td></tr>
+              <tr><td class="mono">2021-05</td><td class="num muted">无有效日</td><td class="num">0</td></tr>
+              <tr><td class="mono">2021-06</td><td class="num">28.16</td><td class="num">15</td></tr>
+              <tr><td class="mono">2021-07</td><td class="num">45.63</td><td class="num">28</td></tr>
+              <tr><td class="mono">2021-08</td><td class="num">52.24</td><td class="num">27</td></tr>
+              <tr><td class="mono">2021-09</td><td class="num">33.79</td><td class="num">12</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+
+    <p>月度分布呈现明显季节反转：2021 年 3–4 月为净吸收（碳汇，合计约 −115.6 gC m⁻²），2020 年 8–9 月与 2021 年 7–8 月为强排放（合计约 +199.6 gC m⁻²）。</p>
+    <div class="callout warn">
+      <span class="tag">工具警告</span>有效积分日占比仅 66.6%，总量不能直接作为全年 / 多年源汇结论。
+    </div>
+
+    <h3>9. 谨慎结论与边界</h3>
+    <ul>
+      <li>本结果是 <strong>IT-Bsn 通量塔足迹范围（站点尺度，通常数百米至数公里）</strong> 内生态系统净 CO₂ 交换的粗略估算，<strong>不是</strong> 意大利、皮埃蒙特大区或任何行政区的完整温室气体源汇清单，也不包含 CH₄、N₂O。</li>
+      <li><strong>覆盖度限制</strong>：有效积分日为不连续的 337 / 506 天（66.6%），未做缺测插补，总量 +306.0 gC m⁻² 不能直接外推为 2020–2021 全年或年均碳源结论；有效日的时空分布也有偏差（如 2020 年 8–9 月有效日密集，恰逢排放高峰）。</li>
+      <li><strong>模型限制</strong>：NEE 最佳 OOF R² 仅 0.234，ER 为负（−0.733），GPP 为 0.416；按年分块 CV 下分折差异大，年际外推能力弱。</li>
+      <li><strong>区间校准</strong>：GPP 与 ER 的共形 / Bootstrap 覆盖率不足（0.69–0.77 &lt; 0.9），不确定性量化不可靠。</li>
+      <li><strong>数据代表性</strong>：该站点数据自 2020-06 起才有有效积分，2020 年上半年与 2021 年 10 月以后缺失，季节代表性不完整。</li>
+      <li>「碳源」判定基于观测 NEE 的有效日积分，而非模型预测。</li>
+    </ul>
+    <div class="callout">
+      <span class="tag">稳妥表述</span>在 2020-06 至 2021-10 有有效观测覆盖的 337 天里，IT-Bsn 草地站点的通量塔观测净 CO₂ 交换总体呈弱碳源（+306 gC m⁻²，日均 +0.91 gC m⁻² d⁻¹）；但春季有明显碳汇月份（2021-03、2021-04），数据覆盖不足与模型精度有限使全年源汇属性仍存不确定性。
+    </div>
+
+    <h3>10. 可追溯性</h3>
+    <ul class="trace-list">
+      <li><span class="mono">fluxnet_query_catalog</span>：查询快照 <span class="mono">data/raw/fluxnet_shuttle/catalog/fluxnet_shuttle_snapshot_20261224T163423.csv</span>，<span class="mono">site_ids=["IT-Bsn"]</span>（以及前置任务的 <span class="mono">["KR-Nj2"]</span>）。</li>
+      <li>shell <span class="mono">curl</span>：以 cookie jar 跟随跳转下载 <span class="mono">download_link</span> 至 <span class="mono">archives/</span>。</li>
+      <li><span class="mono">fluxnet_ingest_archives</span>：<span class="mono">archive_paths=["data/raw/fluxnet_shuttle/archives/EUF_IT-Bsn_FLUXNET_2020-2021_v1.3_r1.zip"]</span>，指定同一快照文件。</li>
+      <li><span class="mono">pipeline_run</span>：<span class="mono">inputs_csv</span> 为 <span class="mono">data/raw/fluxnet_shuttle/sites/IT-Bsn/EUF_IT-Bsn_FLUXNET_FLUXMET_HH_2020-2021_v1.3_r1.csv</span>；<span class="mono">outputs_root="outputs/llm_test/IT-Bsn"</span>；<span class="mono">shap_max_samples=300</span>；<span class="mono">confidence=0.9</span>。</li>
+      <li>质控参数：<span class="mono">qc_scheme="auto"</span>，<span class="mono">max_qc_flag=1</span>，目标映射 NEE → NEE_VUT_REF / GPP → GPP_DT_VUT_REF / ER → RECO_DT_VUT_REF，物理范围 NEE [−80, 80]、GPP [−5, 100]、ER [−5, 60]，夜间下界 NEE_VUT_REF &gt; −5。</li>
+      <li>模型参数（<span class="mono">model_settings</span>）：<span class="mono">models=["random_forest", "xgboost"]</span>，<span class="mono">cv_folds=2</span>，<span class="mono">rf_n_estimators=40</span>，<span class="mono">xgb_n_estimators=80</span>。</li>
+      <li>未使用 <span class="mono">fluxnet_discover_catalog</span> 与 <span class="mono">fluxnet_collect_sites</span>（快照存在且 shell 下载成功）；<span class="mono">download_link</span> 为只读方式从快照 CSV 提取。</li>
+      <li>压缩包 SHA256：<span class="mono">d53a029ed338ca869193d4e901ddd9fa90271ea32a45bb241962ff1f96082f52</span>；清单 <span class="mono">data/raw/fluxnet_shuttle/manifests/IT-Bsn.json</span>。</li>
+      <li>输出：报告 <span class="mono">outputs/llm_test/IT-Bsn/reports/report.md</span>；工件目录 <span class="mono">outputs/llm_test/IT-Bsn/artifacts/</span>；图表目录 <span class="mono">outputs/llm_test/IT-Bsn/figures/</span>（21 张）。</li>
+    </ul>
+  </section>
+
+  <!-- ================= 第三部分：总结 ================= -->
+  <section>
+    <div class="section-head">
+      <span class="step-num">课程汇报</span>
+      <h2>三句话总结</h2>
+    </div>
+    <div class="summary-box">
+      <ol>
+        <li>在这次全流程测试中，IT-Bsn 草地站点（意大利 Bussoleno，2020–2021）基于 337 个有效积分日的通量塔观测 NEE 积分结果为 <strong>+306.0 gC m⁻²</strong>，初步表现为<strong>弱碳源</strong>，但有效日占比只有 66.6%，且 2021 年 3–4 月出现明显碳汇月份，全年源汇属性仍不确定。</li>
+        <li>主要驱动因子方面，NEE 受日内相位（<span class="mono">hour_cos</span>）、太阳辐射（<span class="mono">SW_IN_F</span>）和地表温度（<span class="mono">TS_F_MDS_1</span>）主导，GPP 由辐射和物候（<span class="mono">doy_cos</span>）驱动，ER 则由季节物候、土壤水分和气温主导，其中 VPD 对 GPP 的作用方向与生态学先验相反，构成一项需要复核的警告。</li>
+        <li>本结论仅适用于该通量塔足迹范围的站点尺度 CO₂ 通量估算，不能代表大区域或行政区尺度的完整碳收支，其主要不确定性来自数据覆盖不足、按年分块交叉验证下模型精度有限（NEE OOF R²≈0.23，ER 为负）以及共形区间在 GPP / ER 上覆盖率不足（0.69–0.77）。</li>
+      </ol>
+    </div>
+  </section>
+
+  <footer>
+    <span>数据来源：ghg-carbon-neutrality MCP server 工具返回结果及 outputs/llm_test/IT-Bsn/ 下生成的工件文件。报告中的全部数值均未做人工估算或改写。</span>
+    <span>生成时间：2026-12-24 · 基于对话整理</span>
+    <span>源码与完整项目：<a href="https://github.com/cah54321/greenhouse_gas_analysis" target="_blank" rel="noopener">https://github.com/cah54321/greenhouse_gas_analysis</a></span>
+  </footer>
+</div>
+
+<script>
+  (function () {
+    var monthly = [
+      { m: "2020-06", v: 12.778798, days: 7 },
+      { m: "2020-07", v: 10.135245, days: 8 },
+      { m: "2020-08", v: 83.250204, days: 21 },
+      { m: "2020-09", v: 64.142573, days: 30 },
+      { m: "2020-10", v: 31.893214, days: 31 },
+      { m: "2020-11", v: 4.693434, days: 30 },
+      { m: "2020-12", v: 28.933875, days: 21 },
+      { m: "2021-01", v: 18.541358, days: 26 },
+      { m: "2021-02", v: 7.382539, days: 27 },
+      { m: "2021-03", v: -44.480496, days: 29 },
+      { m: "2021-04", v: -71.097614, days: 25 },
+      { m: "2021-05", v: null, days: 0 },
+      { m: "2021-06", v: 28.163599, days: 15 },
+      { m: "2021-07", v: 45.632758, days: 28 },
+      { m: "2021-08", v: 52.241424, days: 27 },
+      { m: "2021-09", v: 33.792887, days: 12 }
+    ];
+    var host = document.getElementById("monthlyChart");
+    if (!host) return;
+
+    var W = 720, H = 340, left = 52, right = 712, top = 20, bottom = 290;
+    var yZero = 170, scale = 1.5, barW = 22, r = 4;
+    var slot = (right - left) / monthly.length;
+    var NS = "http://www.w3.org/2000/svg";
+    var svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", "2020 年 6 月至 2021 年 9 月 IT-Bsn 月度净通量柱状图，单位 gC 每平方米");
+
+    function el(name, attrs, text) {
+      var n = document.createElementNS(NS, name);
+      for (var k in attrs) { n.setAttribute(k, attrs[k]); }
+      if (text !== undefined) { n.textContent = text; }
+      return n;
+    }
+
+    // 年份分隔线
+    svg.appendChild(el("line", {
+      x1: left + 7 * slot, x2: left + 7 * slot, y1: top, y2: bottom,
+      stroke: "var(--chart-grid)", "stroke-width": 1
+    }));
+
+    // 网格与刻度
+    [-80, -40, 0, 40, 80].forEach(function (t) {
+      var y = yZero - t * scale;
+      if (t !== 0) {
+        svg.appendChild(el("line", {
+          x1: left, x2: right, y1: y, y2: y,
+          stroke: "var(--chart-grid)", "stroke-width": 1
+        }));
+      }
+      svg.appendChild(el("text", {
+        x: left - 10, y: y + 4, "text-anchor": "end",
+        "font-family": "var(--font-mono)", "font-size": 11, fill: "var(--ink-2)"
+      }, String(t)));
+    });
+    // 零基线
+    svg.appendChild(el("line", {
+      x1: left, x2: right, y1: yZero, y2: yZero,
+      stroke: "var(--chart-axis)", "stroke-width": 1.5
+    }));
+
+    // 轴线单位标注
+    svg.appendChild(el("text", {
+      x: 12, y: 30, "font-family": "var(--font-mono)", "font-size": 10.5, fill: "var(--ink-3)"
+    }, "gC m⁻²"));
+
+    function barPath(x, v) {
+      var w = barW;
+      if (v >= 0) {
+        var h = v * scale, yT = yZero - h, rr = Math.min(r, h);
+        return "M " + x + " " + yZero + " L " + x + " " + (yT + rr) +
+          " Q " + x + " " + yT + " " + (x + rr) + " " + yT +
+          " L " + (x + w - rr) + " " + yT + " Q " + (x + w) + " " + yT + " " + (x + w) + " " + (yT + rr) +
+          " L " + (x + w) + " " + yZero + " Z";
+      } else {
+        var hh = -v * scale, yB = yZero + hh, rr2 = Math.min(r, hh);
+        return "M " + x + " " + yZero + " L " + x + " " + (yB - rr2) +
+          " Q " + x + " " + yB + " " + (x + rr2) + " " + yB +
+          " L " + (x + w - rr2) + " " + yB + " Q " + (x + w) + " " + yB + " " + (x + w) + " " + (yB - rr2) +
+          " L " + (x + w) + " " + yZero + " Z";
+      }
+    }
+
+    var maxI = 2, minI = 10;
+    monthly.forEach(function (d, i) {
+      var cx = left + (i + 0.5) * slot;
+      // 月份刻度
+      svg.appendChild(el("text", {
+        x: cx, y: 309, "text-anchor": "middle",
+        "font-family": "var(--font-mono)", "font-size": 10, fill: "var(--ink-2)"
+      }, d.m.slice(5)));
+
+      if (d.v === null) {
+        svg.appendChild(el("text", {
+          x: cx, y: yZero - 5, "text-anchor": "middle",
+          "font-family": "var(--font-mono)", "font-size": 11, fill: "var(--ink-3)"
+        }, "–"));
+        return;
+      }
+      var x = cx - barW / 2;
+      var g = el("g", {
+        class: "bar " + (d.v >= 0 ? "pos" : "neg"),
+        tabindex: 0,
+        role: "img",
+        "aria-label": d.m + " 净通量 " + (d.v > 0 ? "+" : "") + d.v.toFixed(1) + " gC m⁻²，有效积分日 " + d.days + " 天"
+      });
+      g.appendChild(el("path", { d: barPath(x, d.v) }));
+      g.dataset.m = d.m;
+      g.dataset.v = d.v.toFixed(2);
+      g.dataset.days = d.days;
+      svg.appendChild(g);
+
+      if (i === maxI) {
+        svg.appendChild(el("text", {
+          x: cx, y: yZero - d.v * scale - 7, "text-anchor": "middle",
+          "font-family": "var(--font-mono)", "font-size": 11, "font-weight": 500, fill: "var(--ink)"
+        }, "+" + d.v.toFixed(1)));
+      }
+      if (i === minI) {
+        svg.appendChild(el("text", {
+          x: cx, y: yZero + (-d.v) * scale + 14, "text-anchor": "middle",
+          "font-family": "var(--font-mono)", "font-size": 11, "font-weight": 500, fill: "var(--ink)"
+        }, "−" + Math.abs(d.v).toFixed(1)));
+      }
+    });
+
+    // 年份标注
+    svg.appendChild(el("text", {
+      x: left + 3.5 * slot, y: 328, "text-anchor": "middle",
+      "font-family": "var(--font-mono)", "font-size": 11, fill: "var(--ink-3)", "letter-spacing": "0.08em"
+    }, "2020"));
+    svg.appendChild(el("text", {
+      x: left + 11.5 * slot, y: 328, "text-anchor": "middle",
+      "font-family": "var(--font-mono)", "font-size": 11, fill: "var(--ink-3)", "letter-spacing": "0.08em"
+    }, "2021"));
+
+    var tip = document.createElement("div");
+    tip.className = "tooltip";
+    tip.setAttribute("role", "status");
+    host.appendChild(svg);
+    host.appendChild(tip);
+
+    function showTip(target, evt) {
+      var m = target.dataset.m;
+      var v = parseFloat(target.dataset.v);
+      tip.innerHTML = m + "<br>" + (v > 0 ? "+" : "−") + Math.abs(v).toFixed(1) + " gC m⁻² · 有效日 " + target.dataset.days + " 天";
+      var rect = host.getBoundingClientRect();
+      var cx, cy;
+      if (evt && evt.clientX !== undefined) {
+        cx = evt.clientX - rect.left;
+        cy = evt.clientY - rect.top;
+      } else {
+        var br = target.getBoundingClientRect();
+        cx = br.left + br.width / 2 - rect.left;
+        cy = br.top - rect.top;
+      }
+      tip.classList.add("show");
+      var tw = tip.offsetWidth, th = tip.offsetHeight;
+      var left = cx - tw / 2;
+      if (left < 4) left = 4;
+      if (left + tw > host.clientWidth - 4) left = host.clientWidth - tw - 4;
+      var top = cy - th - 12;
+      if (top < 0) top = cy + 16;
+      tip.style.left = left + "px";
+      tip.style.top = top + "px";
+    }
+    function hideTip() { tip.classList.remove("show"); }
+
+    Array.prototype.forEach.call(svg.querySelectorAll(".bar"), function (g) {
+      g.addEventListener("mouseenter", function (e) { showTip(g, e); });
+      g.addEventListener("mousemove", function (e) { showTip(g, e); });
+      g.addEventListener("mouseleave", hideTip);
+      g.addEventListener("focus", function () { showTip(g); });
+      g.addEventListener("blur", hideTip);
+    });
+  })();
+</script>

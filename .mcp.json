@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "ghg-carbon-neutrality": {
+      "type": "stdio",
+      "command": "/home/cah/llm/other/greenhouse_gas_analysis/scripts/mcp_server.sh",
+      "args": [],
+      "env": {}
+    }
+  }
+}
